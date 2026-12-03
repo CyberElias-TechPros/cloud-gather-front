@@ -10,7 +10,7 @@ statements describe the code at `b06a4d6`.
 
 | Area | Was | Now |
 | --- | --- | --- |
-| API surface | Partial Worker with a handful of routes; the frontend called endpoints that did not exist | 136 routes across 16 modules, all declared with auth/scope/rate-limit metadata |
+| API surface | Partial backend with a handful of routes; the frontend called endpoints that did not exist | 136 routes across 16 modules, all declared with auth/scope/rate-limit metadata |
 | Schema | Incomplete; no seed | `0001_initial` → `0002_platform` → `0003_seed` (idempotent: 23 settings, 6 posts, welcome announcement) |
 | Sessions | Token stored, never pruned or enumerable | Hashed tokens, listable/revocable sessions, "sign out everywhere", cron pruning |
 | Two-factor auth | Absent | TOTP enrolment with QR + recovery codes, disable with password re-auth |
@@ -57,8 +57,8 @@ statements describe the code at `b06a4d6`.
 | Capability handling | UI showed controls for unconfigured integrations | `/api/config` capability map hides or explains every unconfigured flow |
 | Error handling | Mixed | Typed `ApiError`, one message helper, error boundary, empty states, explicit error cards |
 | Security headers | CSP blocked Stripe and Turnstile | CSP widened for exactly those two, plus `worker-src`/`media-src` for blob previews |
-| Dev environment | Browser had to call `localhost:8787` directly | Vite proxies `/api` to the Worker; the app uses a same-origin relative URL |
-| Secrets | Undocumented | `.dev.vars.example` documents every key, what it enables and the external setup it needs |
+| Dev environment | Browser had to call `localhost:8787` directly | The API is served by the same Next.js origin; the client calls relative `/api` URLs |
+| Secrets | Undocumented | `.env.example` documents every key, what it enables and the external setup it needs |
 | Docs | Thin | README + architecture, deployment runbook (ordered, with cron schedule and a 13-step first-run checklist) and security posture |
 | Tests | 43 | 69, including render coverage for pricing, newsletter and the admin dashboard |
 | SEO | Missing routes | `robots.txt` covers every authenticated route and public-link paths; `/status` added to the sitemap |
@@ -76,15 +76,15 @@ console configuration — no code changes are required for any of them.
 4. Storage provider OAuth apps: Google Drive, Dropbox, OneDrive, Box.
 5. Stripe secret key, webhook signing secret and the four price IDs.
 6. Cloudflare Turnstile site + secret keys.
-7. Cloudflare resource IDs in `wrangler.toml` (D1, R2, KV) and the Vercel env vars.
+7. A libSQL/Turso database URL (or a persistent volume for SQLite) and an S3-compatible bucket, configured in the deployment environment.
 
-Every one of them is listed in `.dev.vars.example` with its purpose, and every
+Every one of them is listed in `.env.example` with its purpose, and every
 associated feature degrades honestly while the key is absent.
 
 ## 5. Verification performed
 
-- `npm run typecheck`, `npm run cf:typecheck`, `npm run lint` (0 errors), `npm test` (69 passing), `npm run build`.
-- Live end-to-end runs against `wrangler dev` through the Vite proxy: register,
+- `npm run typecheck`, `npm run lint` (0 errors), `npm test` (105 passing), `npm run build`.
+- Live end-to-end runs against the production Next.js server: register,
   login, password reset, folder create, upload, download, public link, trash and
   restore, API key creation and scoped use (`200` for read, `403` for write),
   webhook plan gating (`403` on Free), contact submission, newsletter signup,

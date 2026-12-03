@@ -1,148 +1,111 @@
 # Deployment
 
-The app ships in two halves: a static SPA on Vercel and a Cloudflare Worker API
-backed by D1 (SQL), R2 (objects) and KV (rate limits + settings cache).
+CloudGather deploys as one Next.js application. The database and object storage
+are the only external services a production instance needs.
 
-Follow the steps in order — later steps depend on IDs and URLs produced earlier.
+## 1. Provision persistence
 
----
+### Database
 
-## 0. Security prerequisite
-
-Use a scoped Cloudflare API token, never a Global API Key. Grant only
-**Workers Scripts: Edit**, **D1: Edit**, **R2: Edit** and **Workers KV: Edit**.
-No credential belongs in Git, and nothing secret may be exposed to Vite
-(anything prefixed `VITE_` ends up in the browser bundle).
-
----
-
-## 1. Create Cloudflare resources
-
-```bash
-npx wrangler login
-npx wrangler d1 create cloudgather
-npx wrangler d1 create cloudgather-preview
-npx wrangler r2 bucket create cloudgather-files
-npx wrangler r2 bucket create cloudgather-files-preview
-npx wrangler kv namespace create KV
-npx wrangler kv namespace create KV --preview
-```
-
-Copy every returned `database_id` / `id` into the matching binding in
-`wrangler.toml` (both the top-level block and `[env.preview]`).
-
-## 2. Non-secret vars
-
-Edit `[vars]` in `wrangler.toml`:
-
-| Var | Example | Notes |
+| Option | `DATABASE_URL` | Notes |
 | --- | --- | --- |
-| `ALLOWED_ORIGINS` | `https://app.example.com` | Exact origins, comma separated. No wildcards. |
-| `APP_URL` | `https://app.example.com` | Canonical frontend origin — used in emails and OAuth redirects. |
-| `API_URL` | `https://api.example.com/api` | Public API origin. |
-| `ENVIRONMENT` | `production` | |
-| `SESSION_TTL_DAYS` | `30` | |
-| `FROM_NAME` / `SUPPORT_EMAIL` | | Appear in outbound email. |
-| `LOG_LEVEL` | `info` | |
-| `BILLING_PORTAL_RETURN_PATH` | `/billing` | |
+| Local SQLite | `file:./data/cloudgather.db` | Default; ideal for a VPS/Docker with a persistent volume |
+| Turso / libSQL | `libsql://<db>-<org>.turso.io` | Recommended for Vercel; set `DATABASE_AUTH_TOKEN` |
 
-## 3. Secrets
+Migrations run automatically on boot and are recorded in `schema_migrations`.
+The migration files in `src/server/db/migrations` are plain SQLite, so the same
+schema applies to both drivers.
 
-`.dev.vars.example` documents every key with its purpose. Locally,
-`cp .dev.vars.example .dev.vars`. In production each is a Wrangler secret:
+### Object storage
 
-```bash
-npx wrangler secret put <NAME>
-```
-
-Minimum for a working production deployment:
-
-```bash
-npx wrangler secret put ADMIN_EMAIL        # first account with this email becomes admin
-npx wrangler secret put ENCRYPTION_KEY     # openssl rand -base64 32
-npx wrangler secret put RESEND_API_KEY     # or POSTMARK_TOKEN / SENDGRID_API_KEY
-npx wrangler secret put FROM_EMAIL         # on a domain verified with that provider
-```
-
-Optional, each enabling one feature (absent ⇒ the capability reports `false` in
-`/api/config` and the UI hides or disables that flow — nothing pretends to work):
-
-| Feature | Secrets | External setup |
+| Option | Configuration | Notes |
 | --- | --- | --- |
-| Google sign-in | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Redirect URI `{API_URL}/auth/social/google/callback` |
-| GitHub sign-in | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Callback `{API_URL}/auth/social/github/callback` |
-| Microsoft sign-in | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT` | Redirect `{API_URL}/auth/social/microsoft/callback` |
-| Google Drive | `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET` | Scope `drive.readonly`/`drive.file`; redirect `{API_URL}/providers/google-drive/callback` |
-| Dropbox | `DROPBOX_CLIENT_ID`, `DROPBOX_CLIENT_SECRET` | Redirect `{API_URL}/providers/dropbox/callback` |
-| OneDrive | `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_CLIENT_SECRET`, `ONEDRIVE_TENANT` | Redirect `{API_URL}/providers/onedrive/callback` |
-| Box | `BOX_CLIENT_ID`, `BOX_CLIENT_SECRET` | Redirect `{API_URL}/providers/box/callback` |
-| S3 / Backblaze / S3-compatible | *(none)* | Users supply their own keys; requires `ENCRYPTION_KEY` |
-| Billing | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*` | Webhook `{API_URL}/webhooks/stripe` (see §5) |
-| Bot protection | `TURNSTILE_SECRET_KEY`, `TURNSTILE_SITE_KEY` | Turnstile widget; the site key is published via `/api/config` |
-| Error tracking | `SENTRY_DSN` | |
-
-## 4. Migrate and deploy the Worker
+| Local disk | `STORAGE_DRIVER=local`, `STORAGE_DIR=data/uploads` | Requires a persistent volume |
+| S3-compatible | `STORAGE_DRIVER=s3` + `S3_*` variables | R2, B2, MinIO, Wasabi, AWS, Spaces |
 
 ```bash
-npm run cf:typecheck
-npm run cf:migrate:remote      # 0001 schema → 0002 platform → 0003 idempotent seed
-npm run cf:deploy
+STORAGE_DRIVER=s3
+S3_BUCKET=cloudgather
+S3_REGION=auto
+S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com
+S3_ACCESS_KEY_ID=…
+S3_SECRET_ACCESS_KEY=…
+S3_FORCE_PATH_STYLE=true
 ```
 
-Migrations are ordered and safe to re-run. `0003` seeds platform settings, the
-starter blog posts and the welcome announcement using `INSERT OR IGNORE`.
+## 2. Configure the application
 
-The deploy also registers the cron triggers declared in `wrangler.toml`:
+1. Generate an encryption key — provider credentials and TOTP secrets are
+   encrypted with it: `openssl rand -base64 32` → `ENCRYPTION_KEY`.
+   Rotating it invalidates stored provider tokens and 2FA secrets.
+2. Set `APP_URL`, `NEXT_PUBLIC_SITE_URL` and `ALLOWED_ORIGINS` to the public
+   origin.
+3. Set `ADMIN_EMAIL`; the first account registered with that address becomes the
+   administrator.
+4. Optionally add email, social sign-in, storage-provider OAuth, Stripe and
+   Turnstile keys. Every integration is a capability flag — see `.env.example`.
 
-| Schedule | Work |
-| --- | --- |
-| `*/5 * * * *` | Flush the email outbox, refresh expiring provider tokens, retry failed webhook deliveries |
-| `0 3 * * *` | Purge expired trash, prune dead sessions/tokens, purge accounts past their deletion grace period |
-| `0 8 * * 1` | Weekly digest emails |
+## 3. Deploy
 
-Any task can also be run on demand from **Admin → Operations**.
+### Vercel
 
-## 5. Stripe (only if billing is enabled)
-
-1. Create the products/prices, then set `STRIPE_PRICE_PRO_MONTHLY`,
-   `STRIPE_PRICE_PRO_YEARLY`, `STRIPE_PRICE_TEAM_MONTHLY`, `STRIPE_PRICE_TEAM_YEARLY`.
-2. Add a webhook endpoint pointing at `{API_URL}/webhooks/stripe` subscribed to
-   `checkout.session.completed`, `customer.subscription.updated`,
-   `customer.subscription.deleted` and `invoice.payment_failed`.
-3. Put the signing secret in `STRIPE_WEBHOOK_SECRET`. The Worker rejects
-   unsigned or replayed payloads.
-
-## 6. Vercel
-
-Import the repo with the Vite preset and set:
-
-```text
-VITE_API_URL=https://<worker-domain>/api
-VITE_PUBLIC_SITE_URL=https://<frontend-domain>
+```bash
+npx vercel --prod
 ```
 
-Deploy. `vercel.json` already sets caching, SPA rewrites and a strict CSP that
-allows Stripe and Turnstile. **If you use a custom Worker domain, add it to
-`connect-src` in `vercel.json`** — otherwise the browser blocks every API call.
+- Add the environment variables to the project (Production + Preview).
+- `vercel.json` schedules `POST /api/internal/cron` every five minutes and a
+  nightly maintenance pass. Set `CRON_SECRET` and the scheduler sends it; Vercel
+  Cron itself is accepted when no secret is set.
+- Set `CRON_ENABLED=false` on Vercel: the platform does not keep a Node process
+  alive between requests.
 
-## 7. First-run checklist
+### Docker / any Node host
 
-1. `GET /api/health` returns 200; `GET /api/config` lists the capabilities you enabled.
-2. Register the account whose email matches `ADMIN_EMAIL` — it is promoted to admin on creation.
-3. Sign out, sign back in, and complete a password reset end to end (checks email delivery).
-4. Verify the email address from the link; confirm the banner clears.
-5. Create a folder, upload a file, preview/download, rename, star, move to trash, restore, delete.
-6. Create a public share link with a password + expiry and open it in a private window.
-7. Connect one provider; confirm files appear in the unified tree.
-8. Create an API key and call `GET /api/v1/files` with `X-API-Key`.
-9. Register a webhook, trigger an upload, confirm the signed delivery.
-10. Enable 2FA, sign out, sign in with a TOTP code, then test a recovery code.
-11. In **Admin**, confirm statistics, the audit log, the contact inbox, announcements and settings.
-12. Export account data, request deletion, then cancel it.
-13. Confirm CORS rejects an unlisted origin and that a 429 is returned when a rate limit is exceeded.
+```dockerfile
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --ignore-scripts
+COPY . .
+RUN npm run build
 
-## 8. Operational follow-ups
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=build /app ./
+VOLUME ["/app/data"]
+EXPOSE 8080
+CMD ["npm", "start"]
+```
 
-Cloudflare WAF + rate-limiting rules, log drains and alerting, scheduled D1
-exports, an R2 lifecycle policy, provider-secret rotation, and email domain
-verification (SPF/DKIM/DMARC) are deployment-time concerns outside the codebase.
+The container keeps the SQLite database and uploads in `/app/data`; mount a
+volume or point `DATABASE_URL` at libSQL and `STORAGE_DRIVER` at S3 instead.
+The in-process scheduler runs here (`CRON_ENABLED=true`, the default).
+
+## 4. Verify
+
+```bash
+curl https://your-host/api/ping            # process liveness, no dependencies
+curl https://your-host/api/health          # {"status":"ok",…} dependency checks
+curl https://your-host/api/config          # capability map, policy, plans
+curl https://your-host/api/openapi.json    # generated API reference
+```
+
+Register the account named in `ADMIN_EMAIL`, open `/admin` and confirm the
+dashboard shows the database and storage checks as healthy.
+
+## Health & operations
+
+- `GET /api/ping` — dependency-free liveness probe for load balancers
+- `GET /api/health` — dependency checks (database, storage, email, encryption, billing)
+- `GET /api/status` — public status payload used by `/status`
+- `POST /api/internal/cron` — run queued jobs now (`?task=all` for the full pass)
+- Admin → Operations — outbox, webhook deliveries, failed jobs, manual purge tools
+
+## Android
+
+The native client only needs the API origin. The Gradle default is
+`https://cloudgather.app/api`; point it at your deployment
+(`-PCLOUDGATHER_API_URL=https://your-host/api`) and the existing endpoints —
+including the mobile OAuth exchange — work unchanged.

@@ -1,10 +1,10 @@
 name: Native Android
 on:
   pull_request:
-    paths: ["android/**", "worker/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "src/server/api/**", ".github/workflows/android.yml"]
   push:
     branches: [main, arena/3cca2f62-cloud-gather-front]
-    paths: ["android/**", "worker/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "src/server/api/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,15 +21,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npm run cf:typecheck
-      - run: npm run cf:test
+      # The Android app talks to the same REST API the web app serves. These
+      # tests pin the mobile OAuth exchange, native support and the migrations.
+      - run: npm run typecheck
+      - run: npm test
       - name: Verify migrations
         run: |
           python3 - <<'PY'
           import pathlib, sqlite3
           db = sqlite3.connect(':memory:')
-          for migration in sorted(pathlib.Path('worker/migrations').glob('*.sql')):
+          for migration in sorted(pathlib.Path('src/server/db/migrations').glob('*.sql')):
               db.executescript(migration.read_text())
+          print('migrations ok')
           PY
   build:
     runs-on: ubuntu-latest

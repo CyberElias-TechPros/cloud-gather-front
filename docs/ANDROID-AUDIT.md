@@ -9,7 +9,7 @@ WorkManager. No website build output or web runtime enters the APK. Browser
 consent screens for OAuth and external privacy/terms references are intentional
 external activities, not the application UI. The existing website was not removed.
 
-The Worker, D1, R2 and provider adapters remain the source of truth. Native app
+The Next.js API, the SQL database and the storage drivers remain the source of truth. Native app
 features call the existing private API. Native OAuth and signed-in support required
 small additive backend changes. No production backend deployment was performed.
 
@@ -34,10 +34,10 @@ small additive backend changes. No production backend deployment was performed.
 
 ## Validation actually performed in this sandbox
 
-- Worker TypeScript check: **passed**.
+- Server TypeScript check (`npm run typecheck`): **passed**.
 - Existing frontend TypeScript check: **passed** (regression check, not a new web app).
-- Existing Vitest suite: **69 tests passed**.
-- New Worker native-auth test suite: **14 tests passed**.
+- Full Vitest suite: **105 tests passed**.
+- Mobile/native API test suites (exchange, OAuth, native support): **14 tests passed**.
 - All four D1 SQL migrations applied in order to fresh in-memory SQLite: **passed**.
 - Kotlin grammar parsing and Android XML well-formedness: **passed**; this is
   syntax checking, **not Kotlin type checking or an Android compilation**.
@@ -56,7 +56,7 @@ file-row interaction, and Keystore round-trip/ciphertext. They still need execut
 ## P0 — before calling the Android app functional
 
 1. Run the new CI workflow and fix any compilation, dependency or lint failures.
-2. Apply migration 0004 and deploy the changed Worker in a staging environment.
+2. Apply migration 0004 and deploy the changed API in a staging environment.
 3. Exercise actual API contracts on an emulator and physical device, especially:
    - register/login, failed login, session expiry and revocation;
    - sign-in MFA and recovery codes; provider browser cancel/error/return;

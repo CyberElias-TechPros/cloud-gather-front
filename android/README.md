@@ -38,12 +38,13 @@ Bundle / APK flow and keep your upload key outside the repository.
 
 ## API and deployment
 
-The default API is `https://cloudgather-api.cyber-e54.workers.dev/api` (taken from
-the repository's backend deployment workflow; connectivity was not tested here).
-Override it at build time for another HTTPS deployment:
+The API is part of the CloudGather Next.js deployment, so the Android client
+talks to `<your deployment origin>/api` — the same router the web app calls.
+The default is `https://cloudgather.app/api`; override it at build time for a
+preview or self-hosted deployment:
 
 ```sh
-./gradlew assembleDebug -PCLOUDGATHER_API_URL=https://your-api.example/api
+./gradlew assembleDebug -PCLOUDGATHER_API_URL=https://your-host.example/api
 ```
 
 Never put provider secrets, personal API keys or server signing secrets in

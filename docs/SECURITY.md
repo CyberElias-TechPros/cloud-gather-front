@@ -2,9 +2,11 @@
 
 ## Secrets
 
-- No production secret is committed or exposed to Vite. Only `VITE_API_URL` and
-  `VITE_PUBLIC_SITE_URL` reach the browser bundle, and both are public values.
-- Every server secret is a Wrangler secret, documented in `.dev.vars.example`.
+- No production secret is committed or exposed to the browser bundle. Only the
+  `NEXT_PUBLIC_*` values reach it, and all of them are public by definition.
+- Every server secret is a host environment variable (Vercel project settings or
+  your container's env), documented in `.env.example`. The API lives in the same
+  deployment as the pages, so there is no second secret store.
 - `ENCRYPTION_KEY` (AES-GCM, base64 32 bytes) encrypts provider credentials and
   TOTP secrets at rest. Rotating it invalidates those stored values.
 
@@ -21,7 +23,7 @@
 
 ## Authorization
 
-- Ownership is enforced in every private Worker query.
+- Ownership is enforced in every private query inside `src/server/api`.
 - Admin endpoints verify the server-side role on each request; the client-side
   route guard is convenience, not the boundary.
 - API keys enforce read/write/share permissions and per-plan rate limits.
