@@ -81,8 +81,15 @@ bundle free of native database modules:
 | daily 03:00 UTC | trash purge, account deletion, ephemera, provider quotas, storage warnings |
 | Monday 08:00 UTC | weekly digest |
 
-On serverless hosts set `CRON_ENABLED=false`; `vercel.json` already schedules the
-same endpoint.
+On serverless hosts set `CRON_ENABLED=false`: functions are short-lived request
+scopes, so the timer never accumulates and `vercel.json` schedules the same
+endpoint instead. The scheduled entry there is the daily full pass
+(`?task=all`, 03:00 UTC) — the only cadence a Vercel Hobby plan accepts. On a Pro
+plan you can add the frequent outbox drain back:
+
+```json
+{ "path": "/api/internal/cron", "schedule": "*/5 * * * *" }
+```
 
 ## Conventions
 

@@ -4,7 +4,6 @@
   "buildCommand": "npm run build",
   "installCommand": "npm ci",
   "crons": [
-    { "path": "/api/internal/cron", "schedule": "*/5 * * * *" },
     { "path": "/api/internal/cron?task=all", "schedule": "0 3 * * *" }
   ]
 }

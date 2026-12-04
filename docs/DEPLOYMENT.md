@@ -54,9 +54,13 @@ npx vercel --prod
 ```
 
 - Add the environment variables to the project (Production + Preview).
-- `vercel.json` schedules `POST /api/internal/cron` every five minutes and a
-  nightly maintenance pass. Set `CRON_SECRET` and the scheduler sends it; Vercel
-  Cron itself is accepted when no secret is set.
+- `vercel.json` schedules the nightly maintenance pass
+  (`POST /api/internal/cron?task=all`, 03:00 UTC) — the only cadence a **Hobby**
+  plan accepts; Vercel rejects an entire deployment if a cron runs more often
+  than daily. On **Pro** you can add the frequent outbox drain
+  (`/api/internal/cron`, `*/5 * * * *`) back to the same file. Set `CRON_SECRET`
+  and the scheduler sends it; Vercel Cron itself is accepted when no secret is
+  set. Without a Node process alive, the in-process timer does not run.
 - Set `CRON_ENABLED=false` on Vercel: the platform does not keep a Node process
   alive between requests.
 
