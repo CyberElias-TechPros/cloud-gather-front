@@ -49,9 +49,11 @@ jobs:
       - name: Install Android 36
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       # Split so a failure names the exact task instead of one opaque step.
+      # `tee` keeps the diagnostics: GitHub's log blob is unreadable from some
+      # networks, so the output is also uploaded as an artifact.
       - name: Unit tests
         working-directory: android
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee gradle-unit-tests.log
       - name: Lint
         working-directory: android
         run: ./gradlew --no-daemon lintDebug
@@ -68,6 +70,7 @@ jobs:
           path: |
             android/app/build/reports/
             android/app/build/test-results/
+            android/gradle-*.log
       - uses: actions/upload-artifact@v5
         with:
           name: CloudGather-Android-debug
