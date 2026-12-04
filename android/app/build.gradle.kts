@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,10 +8,6 @@ plugins {
 
 val apiUrl = providers.gradleProperty("CLOUDGATHER_API_URL")
     .orElse("https://cloudgather.app/api").get()
-// Import explicitly: the Kotlin DSL script compiler does not resolve the
-// `java.net` package prefix, but it does resolve an imported class.
-import java.net.URI
-
 val endpoint = URI(apiUrl)
 require(endpoint.scheme == "https" && !endpoint.host.isNullOrBlank() && endpoint.userInfo == null &&
     endpoint.query == null && endpoint.fragment == null && !apiUrl.contains('"')) { "API must be a credential-free HTTPS base URL" }
