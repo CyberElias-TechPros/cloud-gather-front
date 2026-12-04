@@ -48,9 +48,19 @@ jobs:
         # Includes wrapper validation.
       - name: Install Android 36
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-      - name: Test, lint and assemble native application
+      # Split so a failure names the exact task instead of one opaque step.
+      - name: Unit tests
         working-directory: android
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug bundleRelease
+        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: Lint
+        working-directory: android
+        run: ./gradlew --no-daemon lintDebug
+      - name: Assemble debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Assemble release bundle
+        working-directory: android
+        run: ./gradlew --no-daemon bundleRelease
       - uses: actions/upload-artifact@v5
         if: always()
         with:
