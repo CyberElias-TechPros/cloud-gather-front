@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,8 +7,8 @@ plugins {
 }
 
 val apiUrl = providers.gradleProperty("CLOUDGATHER_API_URL")
-    .orElse("https://cloudgather-api.cyber-e54.workers.dev/api").get()
-val endpoint = java.net.URI(apiUrl)
+    .orElse("https://cloudgather.app/api").get()
+val endpoint = URI(apiUrl)
 require(endpoint.scheme == "https" && !endpoint.host.isNullOrBlank() && endpoint.userInfo == null &&
     endpoint.query == null && endpoint.fragment == null && !apiUrl.contains('"')) { "API must be a credential-free HTTPS base URL" }
 

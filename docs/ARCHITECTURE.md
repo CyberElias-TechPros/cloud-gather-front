@@ -1,61 +1,100 @@
 # Architecture
 
-CloudGather is a React/Vite SPA deployed to Vercel plus a Cloudflare Worker API
-backed by D1, private R2 storage and KV.
+CloudGather is a single, full-stack **Next.js (App Router)** application deployed
+to Vercel (or any Node.js host). The marketing site, the authenticated workspace,
+the REST API, the SQL database and object storage all live in this repository.
 
 ```text
-Browser ──► Vercel SPA ──HTTPS──► Cloudflare Worker ──► D1 (SQL)
-                                          ├──────────► R2 (objects, private)
-                                          ├──────────► KV (rate limits, settings cache)
-                                          └──────────► Provider APIs (Drive, Dropbox, OneDrive, Box, S3…)
+Browser ──HTTPS──► Next.js
+                     ├── React Server Components (src/app, layouts, metadata)
+                     ├── Client workspace  (src/client, TanStack Query)
+                     └── /api/* route handler ──► REST router (src/server/api)
+                                                     ├──► SQL database (SQLite | libSQL)
+                                                     ├──► Object storage (disk | S3)
+                                                     └──► Provider APIs (Drive, Dropbox, OneDrive, Box, S3…)
+Android app / API-key clients ──HTTPS──► same /api/* endpoints
 ```
 
-## Worker layout
+## Request flow
+
+1. **Pages.** Route segments under `src/app` are thin adapters that export
+   metadata (server-rendered `<title>`, canonical URL, Open Graph) and the page
+   component from `src/client/pages`. Marketing routes render inside
+   `(marketing)/layout.tsx`; workspace routes render inside `(app)/layout.tsx`,
+   which resolves the session on the server and redirects anonymous visitors to
+   `/login` before any protected HTML is sent.
+2. **API.** Every `/api/*` request is handled by
+   `src/app/api/[[...path]]/route.ts`, which rebuilds the canonical URL and hands
+   a standard `Request` to `src/server/api/index.ts`. That module owns CORS,
+   security headers, request IDs, error envelopes and the OpenAPI document.
+3. **Database.** `src/server/runtime.ts` builds the environment object once per
+   process (DB, storage, optional KV, configuration) and applies pending
+   migrations before the first request completes.
+
+## Layout
 
 | Path | Responsibility |
 | --- | --- |
-| `worker/src/index.ts` | Router composition, CORS, security headers, `/api/openapi.json`, cron entrypoint |
-| `worker/src/env.ts` | Typed bindings plus the `capabilities()` map published at `/api/config` |
-| `worker/src/core/*` | Cross-cutting primitives: auth, sessions, crypto, rate limiting, email, validation, audit, notifications, responses |
-| `worker/src/routes/*` | One module per resource: system, auth, social, profile, uploads, shares, providers, files, api-keys, webhooks, notifications, activity, billing, contact, blog, admin |
-| `worker/src/providers/*` | One adapter per storage backend behind a shared interface |
-| `worker/src/billing/*` | Plan catalogue and the Stripe integration |
-| `worker/src/cron/scheduled.ts` | Outbox flush, token refresh, webhook retries, trash/session purges, weekly digests |
-| `worker/migrations/*.sql` | Ordered, idempotent schema + seed migrations |
+| `src/app/api/[[...path]]/route.ts` | Next.js adapter for the entire REST API |
+| `src/app/api/ping/route.ts` | Dependency-free liveness probe (outside the router) |
+| `src/app/api/internal/cron/route.ts` | Scheduled job entry point (secret/Vercel Cron) |
+| `src/server/api/index.ts` | Composed router, CORS, error envelope, OpenAPI |
+| `src/server/api/env.ts` | Typed configuration and the `capabilities()` map |
+| `src/server/api/core/*` | Auth, sessions, crypto, rate limiting, email, validation, audit, notifications |
+| `src/server/api/routes/*` | One module per resource: system, auth, social, mobile, profile, uploads, shares, providers, files, api keys, webhooks, notifications, activity, billing, contact, blog, admin |
+| `src/server/api/providers/*` | One adapter per storage backend behind a shared interface |
+| `src/server/api/billing/*` | Plan catalogue and the Stripe integration |
+| `src/server/api/cron/scheduled.ts` | Outbox flush, token refresh, webhook retries, purges, digests |
+| `src/server/db/*` | Portable SQL layer: better-sqlite3 (local) and libSQL/Turso (hosted) |
+| `src/server/db/migrations/*.sql` | Ordered, idempotent schema + seed migrations |
+| `src/server/storage/*` | FileStorage contract + local-disk and S3-compatible drivers |
+| `src/server/auth/session.ts` | Server-side session lookup for page guards |
+| `src/server/jobs/*` | In-process scheduler (queues + maintenance cadence) |
+| `src/server/session-cookie.ts` | HttpOnly session cookie helpers |
+| `src/client/lib/navigation.tsx` | App Router navigation primitives (`Link`, `NavLink`, `useNavigate`, `useParams`, `useSearchParams`) |
+| `src/client/lib/api.ts` | Fetch wrapper: same-origin base URL, credentials, typed errors, progress, downloads |
+| `src/client/services/*` | One typed module per API area — components never call `fetch` directly |
+| `src/client/pages/*` | One component per route (rendered by the segments in `src/app`) |
 
-Routes declare their own metadata (`auth`, `admin`, `rateLimit`, `summary`), so
-the OpenAPI document and the Developers page reference are generated from the
-router itself and cannot drift from the implementation.
+## Sessions
 
-## Frontend layout
+The API issues an opaque session token, stored hashed in `sessions`. Browser
+sign-ins additionally receive it as an HttpOnly `cloudgather_session` cookie, so:
 
-| Path | Responsibility |
+- server components can resolve the user directly from the database
+  (`src/server/auth/session.ts`), rendering authenticated pages on the first
+  response with no client-side flash;
+- the client `AuthContext` hydrates from that state and validates it in the
+  background;
+- API clients keep using `Authorization: Bearer …` or `X-API-Key`, and the cookie
+  is only consulted when neither header is present.
+
+## Background work
+
+`src/instrumentation.ts` starts `src/server/jobs/scheduler.ts` once per Node
+process. The timer calls `POST /api/internal/cron`, keeping the instrumentation
+bundle free of native database modules:
+
+| Cadence | Work |
 | --- | --- |
-| `src/lib/api.ts` | Fetch wrapper: base URL, auth header, typed errors, upload progress, downloads, a global signed-out event |
-| `src/services/*` | One typed module per API area — components never call `fetch` directly |
-| `src/contexts/AuthContext.tsx` | Session bootstrap, sign-in/out, refresh, capability-aware user state |
-| `src/hooks/useAppConfig.ts` | Cached `/api/config` — drives feature flags, plans, policies and the Turnstile site key |
-| `src/components/{layout,common,files,auth,admin,…}` | Shared shells and feature components |
-| `src/pages/*` | One page per route; `src/App.tsx` owns the router and lazy-loads public pages |
+| every 5 minutes | email outbox flush, webhook retries, stale upload cleanup |
+| daily 03:00 UTC | trash purge, account deletion, ephemera, provider quotas, storage warnings |
+| Monday 08:00 UTC | weekly digest |
 
-## Data and trust boundaries
+On serverless hosts set `CRON_ENABLED=false`: functions are short-lived request
+scopes, so the timer never accumulates and `vercel.json` schedules the same
+endpoint instead. The scheduled entry there is the daily full pass
+(`?task=all`, 03:00 UTC) — the only cadence a Vercel Hobby plan accepts. On a Pro
+plan you can add the frequent outbox drain back:
 
-- The browser holds an opaque session token; D1 stores only its SHA-256 hash.
-- The Worker is the sole database and object-storage boundary. Every private
-  query is scoped to the authenticated user; admin routes re-check the role
-  server-side, so the client-side `AdminRoute` is convenience only.
-- D1 holds users, sessions, files, provider connections, shares, API keys,
-  webhooks, notifications, audit events, blog posts, tickets and settings.
-- R2 stores bytes under user-prefixed keys with no public bucket URL; downloads
-  are streamed through an authenticated endpoint.
-- Passwords use PBKDF2-SHA-256 with 210,000 iterations and per-user salts.
-- Provider credentials and TOTP secrets are encrypted at rest with
-  `ENCRYPTION_KEY` (AES-GCM) and never enter the frontend bundle.
-- Personal API keys carry `read`, `write` and `share` permissions and are stored
-  hashed.
+```json
+{ "path": "/api/internal/cron", "schedule": "*/5 * * * *" }
+```
 
-## Capability-driven UI
+## Conventions
 
-`/api/config` publishes a non-secret capability map plus the plan catalogue,
-password policy and limits. Unconfigured integrations report `false`, and the UI
-hides or explains the affected flow rather than showing a control that fails.
+- Migrations are append-only and idempotent; `schema_migrations` records them.
+- Only `src/server/**` may touch the database or storage (`server-only` marked).
+- Every API route declares `auth`, `admin`, `scope`, `rateLimit` and `summary`
+  metadata, so the OpenAPI document cannot drift from the implementation.
+- Errors use one envelope: `{ error: { message, code, status, requestId } }`.

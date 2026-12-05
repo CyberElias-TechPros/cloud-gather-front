@@ -1,40 +1,43 @@
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+# next.js
+/.next/
+/out/
+next-env.d.ts
 
-node_modules
-dist
-.wrangler
-.dev.vars
-dist-ssr
-*.local
+# production
+/build
+/dist
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+# dependencies / build output
+/node_modules/
+/.vercel/
 
-# Environment (never commit real env files)
+# local data: SQLite database, uploads, backups
+/data/
+/*.db
+/*.db-journal
+/*.db-wal
+/*.db-shm
+
+# env files
 .env
 .env.local
 .env.*.local
 
-# Native Android build products and private signing material
-android/.gradle/
-android/.kotlin/
-android/**/build/
-android/local.properties
-*.jks
-*.keystore
-android/captures/
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# testing / tooling
+coverage
+.vitest
+*.tsbuildinfo
+.eslintcache
+
+# misc
+.DS_Store
+*.pem
+.vscode/*
+!.vscode/extensions.json
+.idea
