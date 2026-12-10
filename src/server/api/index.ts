@@ -34,6 +34,7 @@ import { scheduled as runScheduled } from "./cron/scheduled";
 import { readSessionCookie, sessionCookie } from "../session-cookie";
 
 import { mobileRoutes } from "./routes/mobile";
+import { storeRoutes } from "./routes/stores";
 import { authRoutes } from "./routes/auth";
 import { socialRoutes } from "./routes/social";
 import { fileRoutes } from "./routes/files";
@@ -58,6 +59,7 @@ const router = new Router()
   .use(authRoutes)
   .use(socialRoutes)
   .use(mobileRoutes)
+  .use(storeRoutes)
   .use(profileRoutes)
   .use(uploadRoutes)
   .use(shareRoutes)

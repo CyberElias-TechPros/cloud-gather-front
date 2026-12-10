@@ -3,7 +3,8 @@ on:
   pull_request:
     paths: ["android/**", "src/server/api/**", ".github/workflows/android.yml"]
   push:
-    branches: [main, arena/3cca2f62-cloud-gather-front]
+    # Every working branch must compile: the Android app is only validated here.
+    branches: [main, "arena/**"]
     paths: ["android/**", "src/server/api/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 permissions:

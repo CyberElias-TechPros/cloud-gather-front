@@ -67,6 +67,16 @@ export interface Env {
   STRIPE_PRICE_TEAM_YEARLY?: string;
   BILLING_PORTAL_RETURN_PATH?: string;
 
+  /* ---- Native app stores & push ---------------------------------------- */
+  /** Google Play package name, e.g. com.cloudgather.app */
+  GOOGLE_PLAY_PACKAGE_NAME?: string;
+  /** Play Developer API service-account JSON (stringified). */
+  GOOGLE_PLAY_SERVICE_ACCOUNT_JSON?: string;
+  /** JSON map of Play product IDs to plans: {"pro_monthly":{"plan":"pro","interval":"monthly"}} */
+  GOOGLE_PLAY_PLAN_MAP?: string;
+  /** Legacy FCM server key for push delivery (optional). */
+  FCM_SERVER_KEY?: string;
+
   /* ---- Abuse prevention / observability -------------------------------- */
   TURNSTILE_SECRET_KEY?: string;
   /** Public Turnstile site key, surfaced to the frontend via /api/config. */
@@ -84,6 +94,8 @@ export function capabilities(env: Env) {
     encryption: Boolean(env.ENCRYPTION_KEY),
     billing: Boolean(env.STRIPE_SECRET_KEY),
     turnstile: Boolean(env.TURNSTILE_SECRET_KEY),
+    play_billing: Boolean(env.GOOGLE_PLAY_PACKAGE_NAME && env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON),
+    push: Boolean(env.FCM_SERVER_KEY),
     social: {
       google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
       github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
