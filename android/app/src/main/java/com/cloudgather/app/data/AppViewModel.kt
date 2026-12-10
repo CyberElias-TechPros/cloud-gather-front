@@ -234,9 +234,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearSession() {
         WorkManager.getInstance(app).cancelAllWorkByTag("transfer")
-        val owner = vault.owner
-        runCatching {
-            if (owner != null && vault.token != null) api.call("/auth/logout", "POST")
+        // Revoke server-side in the background; local state is cleared at once
+        // so a dead network can never trap the user in the signed-in shell.
+        if (vault.owner != null && vault.token != null) {
+            viewModelScope.launch { runCatching { api.call("/auth/logout", "POST") } }
         }
         vault.clear()
         _user.value = null

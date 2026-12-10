@@ -15,6 +15,8 @@ import com.cloudgather.app.MainActivity
 import com.cloudgather.app.R
 import com.cloudgather.app.data.ApiClient
 import com.cloudgather.app.data.json
+import com.cloudgather.app.data.rows
+import com.cloudgather.app.data.text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,7 +50,7 @@ class TransferWorker(context: Context, parameters: WorkerParameters) : Coroutine
         }
         // Capture this session. A queued transfer can never adopt another account's credentials.
         val sessionToken = app.vault.token
-        val api = ApiClient { sessionToken?.takeIf { app.vault.owner == owner } }
+        val api = ApiClient(token = { sessionToken?.takeIf { app.vault.owner == owner } })
         val entryId = inputData.getString("entry") ?: id.toString()
 
         try {

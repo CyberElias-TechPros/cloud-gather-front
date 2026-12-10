@@ -36,7 +36,7 @@ class CameraUploadWorker(context: Context, params: WorkerParameters) : Coroutine
         if (!app.prefs.cameraUpload) return@withContext Result.success()
         val owner = app.vault.owner ?: return@withContext Result.success()
         val sessionToken = app.vault.token ?: return@withContext Result.success()
-        val api = ApiClient { sessionToken.takeIf { app.vault.owner == owner } }
+        val api = ApiClient(token = { sessionToken.takeIf { app.vault.owner == owner } })
 
         val collection = MediaStore.Files.getContentUri("external")
         // IS_PENDING only exists on Android 10+; minSdk is 26 so guard the column.
@@ -79,7 +79,7 @@ class CameraUploadWorker(context: Context, params: WorkerParameters) : Coroutine
         return@withContext Result.success()
     }
 
-    private fun uploadOne(app: CloudGatherApplication, api: ApiClient, uri: Uri, name: String, mime: String, size: Long, folder: String?) {
+    private suspend fun uploadOne(app: CloudGatherApplication, api: ApiClient, uri: Uri, name: String, mime: String, size: Long, folder: String?) {
         val source = object : RequestBody() {
             override fun contentType() = mime.toMediaTypeOrNull()
             override fun contentLength() = size
