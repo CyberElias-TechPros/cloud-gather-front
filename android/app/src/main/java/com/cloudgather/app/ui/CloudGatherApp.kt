@@ -96,8 +96,10 @@ private fun SignedInShell(viewModel: AppViewModel) {
     LaunchedEffect(Unit) { viewModel.refreshUnread() }
 
     // Deep links handed to us before or while the signed-in shell is shown,
-    // and transfers persisted from a previous process.
-    LaunchedEffect(viewModel.user.value?.text("id")) {
+    // and transfers persisted from a previous process. The signed-in user is
+    // read as State, never from the flow's .value, so recomposition stays sound.
+    val signedInAs by viewModel.user.collectAsStateWithLifecycle()
+    LaunchedEffect(signedInAs?.text("id")) {
         viewModel.takePendingPublicLink()?.let {
             nav.navigate(Routes.publicLink(it))
             return@LaunchedEffect

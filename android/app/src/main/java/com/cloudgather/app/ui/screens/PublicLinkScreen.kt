@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cloudgather.app.data.AppViewModel
 import com.cloudgather.app.data.json
 import com.cloudgather.app.data.text
@@ -40,6 +41,7 @@ fun PublicLinkScreen(vm: AppViewModel, token: String) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val path = remember(token) { "/public/links/${Uri.encode(token)}" }
+    val signedIn by vm.user.collectAsStateWithLifecycle()
 
     LaunchedEffect(path, retry) {
         loading = true
@@ -140,7 +142,7 @@ fun PublicLinkScreen(vm: AppViewModel, token: String) {
                     Spacer(Modifier.height(12.dp))
                     HorizontalDivider()
                     SelectionContainer { Text("Link: ${vm.api.baseUrl.toString().removeSuffix("/api")}/s/$token", style = MaterialTheme.typography.bodySmall) }
-                    if (vm.user.value == null) {
+                    if (signedIn == null) {
                         Text(
                             "Sign in to CloudGather to save shared files in your own account.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
