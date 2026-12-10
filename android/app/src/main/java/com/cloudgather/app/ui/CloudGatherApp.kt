@@ -1,6 +1,7 @@
 package com.cloudgather.app.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,6 +16,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.cloudgather.app.data.AppViewModel
+import com.cloudgather.app.data.text
 import com.cloudgather.app.ui.screens.*
 import com.cloudgather.app.ui.theme.CloudGatherTheme
 

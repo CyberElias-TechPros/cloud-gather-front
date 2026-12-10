@@ -59,11 +59,19 @@ fun DevicesScreen(vm: AppViewModel) {
             }
             item { SectionTitle("Registered devices", "Each device keeps its own token") }
 
-            RemoteContent(state) { data ->
-                val devices = data.rows("devices").map(DeviceRecord::from)
-                if (devices.isEmpty()) {
-                    item { EmptyState("No devices yet", "Register this phone to receive alerts on your lock screen.", Icons.Outlined.Smartphone) }
-                } else {
+            // Read the rows here (a plain LazyListScope call), then emit items.
+            when {
+                state.data == null && state.loading -> item {
+                    Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                state.error != null -> item { ErrorState(state.error!!) { state.retry++ } }
+                else -> {
+                    val devices = state.data?.rows("devices").orEmpty().map(DeviceRecord::from)
+                    if (devices.isEmpty()) {
+                        item { EmptyState("No devices yet", "Register this phone to receive alerts on your lock screen.", Icons.Outlined.Smartphone) }
+                    }
                     devices.forEach { device ->
                         item(key = device.id) {
                             ListItem(

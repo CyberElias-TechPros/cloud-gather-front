@@ -179,18 +179,20 @@ private fun FileActionsSheet(
     }
     if (confirmTrash) {
         ConfirmDialog(
-            "Move to trash?",
-            "“${file.name}” is kept in the trash for a limited time before permanent deletion.",
-            "Move to trash",
-        ) {
-            confirmTrash = false
-            vm.task {
-                vm.api.post("/files/bulk", json("ids" to listOf(file.id), "action" to "trash"))
-                vm.say("Moved to trash.")
-                onRefresh()
-            }
-            onDismiss()
-        }
+            title = "Move to trash?",
+            message = "“${file.name}” is kept in the trash for a limited time before permanent deletion.",
+            confirm = "Move to trash",
+            onConfirm = {
+                confirmTrash = false
+                vm.task {
+                    vm.api.post("/files/bulk", json("ids" to listOf(file.id), "action" to "trash"))
+                    vm.say("Moved to trash.")
+                    onRefresh()
+                }
+                onDismiss()
+            },
+            onDismiss = { confirmTrash = false },
+        )
     }
     if (showShare) ShareDialog(vm, file) { showShare = false; onDismiss() }
     if (showLink) LinkDialog(vm, file) { showLink = false; onDismiss() }

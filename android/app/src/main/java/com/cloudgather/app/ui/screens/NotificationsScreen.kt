@@ -40,7 +40,7 @@ fun NotificationsScreen(vm: AppViewModel) {
         )
         RemoteContent(state) { data ->
             val rows = data.rows("notifications").map(NotificationRecord::from)
-            if (items.isEmpty()) {
+            if (rows.isEmpty()) {
                 EmptyState("No notifications", "Security alerts, sharing updates and storage warnings land here.", Icons.Outlined.NotificationsNone)
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {

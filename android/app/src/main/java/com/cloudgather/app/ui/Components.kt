@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,6 +90,28 @@ fun RemoteContent(state: RemoteState, content: @Composable (JSONObject) -> Unit)
             }
         }
         state.error != null -> ErrorState(state.error!!) { state.retry++ }
+        state.data != null -> content(state.data!!)
+    }
+}
+
+/**
+ * Lazy-list variant of [RemoteContent].
+ *
+ * `LazyColumn` content is a `LazyListScope` DSL, not a composable, so screens
+ * cannot call [RemoteContent] there. This emits real list items instead and
+ * hands the lambda a `LazyListScope` receiver so callers keep writing `item {}`.
+ */
+fun LazyListScope.remoteItems(
+    state: RemoteState,
+    content: LazyListScope.(JSONObject) -> Unit,
+) {
+    when {
+        state.loading && state.data == null -> item {
+            Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        state.error != null -> item { ErrorState(state.error!!) { state.retry++ } }
         state.data != null -> content(state.data!!)
     }
 }
@@ -249,7 +272,7 @@ fun FormDialog(form: Form, onDismiss: () -> Unit) {
                             maxLines = if (field.type == "multiline") 8 else 1,
                             singleLine = field.type != "multiline",
                             visualTransformation = if (field.type == "password") PasswordVisualTransformation() else VisualTransformation.None,
-                            keyboardOptions = KeyboardOptions(autocorrectEnabled = field.type == "text", keyboardType = when (field.type) {
+                            keyboardOptions = KeyboardOptions(autoCorrect = field.type == "text", keyboardType = when (field.type) {
                                 "password" -> KeyboardType.Password
                                 "number" -> KeyboardType.Number
                                 "email" -> KeyboardType.Email

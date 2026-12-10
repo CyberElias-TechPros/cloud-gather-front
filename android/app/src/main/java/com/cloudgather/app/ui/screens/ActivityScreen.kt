@@ -22,7 +22,7 @@ fun ActivityScreen(vm: AppViewModel) {
         )
         RemoteContent(state) { data ->
             val rows = data.rows("activity").map(ActivityItem::from)
-            if (items.isEmpty()) {
+            if (rows.isEmpty()) {
                 EmptyState("No activity yet", "Sign-ins, uploads and sharing events appear here for your review.", Icons.Outlined.History)
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {

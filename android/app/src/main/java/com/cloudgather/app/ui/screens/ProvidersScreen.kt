@@ -70,59 +70,61 @@ fun ProvidersScreen(vm: AppViewModel, onBrowse: (String) -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 SectionTitle("Add a cloud", "OAuth or credentials, whichever the provider supports")
             }
-            RemoteContent(catalogue) { data ->
+            remoteItems(catalogue) { data ->
                 val providers = ProviderCatalogue.from(data).providers
                 providers.forEach { provider ->
-                    ListItem(
-                        headlineContent = { Text(provider.name) },
-                        supportingContent = {
-                            Text(
-                                when {
-                                    !provider.configured -> provider.setupHint.ifBlank { "Not configured on this server" }
-                                    provider.kind == "oauth" -> "One-tap sign in"
-                                    else -> "Connect with account credentials"
-                                },
-                                maxLines = 2,
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Outlined.Cloud, null) },
-                        trailingContent = {
-                            if (connecting == provider.id) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                            else TextButton(
-                                onClick = {
-                                    if (!provider.configured) {
-                                        vm.say("${provider.name} isn't configured on this server.")
-                                    } else if (provider.kind == "oauth") {
-                                        connecting = provider.id
-                                        vm.connectOAuth(provider.id) { url -> browser(context, url) }
-                                        scope.launch {
-                                            kotlinx.coroutines.delay(2000)
-                                            connecting = null
-                                        }
-                                    } else {
-                                        form = Form(
-                                            "Connect ${provider.name}",
-                                            provider.fields.map { Field(it.key, it.label, type = it.type, required = it.required, hint = it.hint) },
-                                            message = "Credentials are encrypted before they are stored.",
-                                        ) { body ->
-                                            vm.task {
-                                                vm.api.post(
-                                                    "/providers/connect",
-                                                    json(
-                                                        "provider" to provider.id,
-                                                        "credentials" to JSONObject().also { obj -> provider.fields.forEach { obj.put(it.key, body.optString(it.key)) } },
-                                                    ),
-                                                )
-                                                vm.say("${provider.name} connected.")
-                                                connected.retry++
+                    item(key = provider.id) {
+                        ListItem(
+                            headlineContent = { Text(provider.name) },
+                            supportingContent = {
+                                Text(
+                                    when {
+                                        !provider.configured -> provider.setupHint.ifBlank { "Not configured on this server" }
+                                        provider.kind == "oauth" -> "One-tap sign in"
+                                        else -> "Connect with account credentials"
+                                    },
+                                    maxLines = 2,
+                                )
+                            },
+                            leadingContent = { Icon(Icons.Outlined.Cloud, null) },
+                            trailingContent = {
+                                if (connecting == provider.id) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                                else TextButton(
+                                    onClick = {
+                                        if (!provider.configured) {
+                                            vm.say("${provider.name} isn't configured on this server.")
+                                        } else if (provider.kind == "oauth") {
+                                            connecting = provider.id
+                                            vm.connectOAuth(provider.id) { url -> browser(context, url) }
+                                            scope.launch {
+                                                kotlinx.coroutines.delay(2000)
+                                                connecting = null
+                                            }
+                                        } else {
+                                            form = Form(
+                                                "Connect ${provider.name}",
+                                                provider.fields.map { Field(it.key, it.label, type = it.type, required = it.required, hint = it.hint) },
+                                                message = "Credentials are encrypted before they are stored.",
+                                            ) { body ->
+                                                vm.task {
+                                                    vm.api.post(
+                                                        "/providers/connect",
+                                                        json(
+                                                            "provider" to provider.id,
+                                                            "credentials" to JSONObject().also { obj -> provider.fields.forEach { obj.put(it.key, body.optString(it.key)) } },
+                                                        ),
+                                                    )
+                                                    vm.say("${provider.name} connected.")
+                                                    connected.retry++
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                                enabled = connecting == null,
-                            ) { Text("Connect") }
-                        },
-                    )
+                                    },
+                                    enabled = connecting == null,
+                                ) { Text("Connect") }
+                            },
+                        )
+                    }
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }
@@ -135,12 +137,15 @@ fun ProvidersScreen(vm: AppViewModel, onBrowse: (String) -> Unit) {
             title = "Disconnect ${provider.name}?",
             message = "Browsing and live search stop immediately. Files already imported into CloudGather are kept.",
             confirm = "Disconnect",
-        ) {
-            vm.task {
-                vm.api.delete("/providers/${Uri.encode(provider.id)}")
-                connected.retry++
-            }
-        } { confirmRemove = null }
+            onConfirm = {
+                vm.task {
+                    vm.api.delete("/providers/${Uri.encode(provider.id)}")
+                    connected.retry++
+                }
+                confirmRemove = null
+            },
+            onDismiss = { confirmRemove = null },
+        )
     }
 }
 

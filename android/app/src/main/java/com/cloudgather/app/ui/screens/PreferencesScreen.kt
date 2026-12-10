@@ -28,6 +28,7 @@ fun PreferencesScreen(vm: AppViewModel) {
     var dynamic by remember { mutableStateOf(vm.prefs.dynamicColor) }
     var cameraUpload by remember { mutableStateOf(vm.prefs.cameraUpload) }
     var compact by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
@@ -74,7 +75,6 @@ fun PreferencesScreen(vm: AppViewModel) {
             ) { enabled ->
                 cameraUpload = enabled
                 vm.prefs.cameraUpload = enabled
-                val context = androidx.compose.ui.platform.LocalContext.current
                 if (enabled) {
                     CameraUploadWorker.schedule(context)
                     vm.say("Camera backup is on. It runs on Wi-Fi only.")

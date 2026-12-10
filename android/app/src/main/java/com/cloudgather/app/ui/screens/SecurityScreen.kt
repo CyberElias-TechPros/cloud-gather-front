@@ -68,7 +68,7 @@ fun SecurityScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(8.dp))
                 SectionTitle("Social sign-in", "Linked sign-in identities")
             }
-            RemoteContent(identities) { data ->
+            remoteItems(identities) { data ->
                 val list = data.rows("identities")
                 if (list.isEmpty()) {
                     item {
@@ -102,7 +102,7 @@ fun SecurityScreen(vm: AppViewModel) {
                     TextButton(onClick = { signOutAll = true }) { Text("Sign out all") }
                 }
             }
-            RemoteContent(sessions) { data ->
+            remoteItems(sessions) { data ->
                 val list = data.rows("sessions").map(SessionItem::from)
                 items(list, key = { it.id }) { session ->
                     ListItem(
