@@ -103,6 +103,15 @@ systemRoutes.get("/api/config", async (ctx) => {
     webhook_events: WEBHOOK_EVENTS,
     contact_topics: CONTACT_TOPICS,
     announcement: settings.announcement || null,
+    // Native clients read these to decide which flows to offer.
+    native: {
+      min_supported_version: 1,
+      push_enabled: Boolean(ctx.env.FCM_SERVER_KEY),
+      play_billing: Boolean(ctx.env.GOOGLE_PLAY_PACKAGE_NAME && ctx.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON),
+      play_package: ctx.env.GOOGLE_PLAY_PACKAGE_NAME || null,
+      passwordless_recovery: true,
+      resumable_checkpoints: true,
+    },
   });
 }, { maintenanceSafe: true, summary: "Public runtime configuration for the web client" });
 

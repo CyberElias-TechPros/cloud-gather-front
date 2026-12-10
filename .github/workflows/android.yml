@@ -3,7 +3,8 @@ on:
   pull_request:
     paths: ["android/**", "src/server/api/**", ".github/workflows/android.yml"]
   push:
-    branches: [main, arena/3cca2f62-cloud-gather-front]
+    # Every working branch must compile: the Android app is only validated here.
+    branches: [main, "arena/**"]
     paths: ["android/**", "src/server/api/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 permissions:
@@ -76,7 +77,9 @@ jobs:
       # networks, so the output is also uploaded as an artifact.
       - name: Unit tests
         working-directory: android
-        run: ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee gradle-unit-tests.log
+        # Without pipefail a compile error here exits 0 (tee's status wins) and
+        # the failure only surfaces at lint, one opaque step later.
+        run: bash "$RUNNER_TEMP/gradle-step.sh" testDebugUnitTest gradle-unit-tests.log
       - name: Lint
         working-directory: android
         run: bash "$RUNNER_TEMP/gradle-step.sh" lintDebug gradle-lint.log

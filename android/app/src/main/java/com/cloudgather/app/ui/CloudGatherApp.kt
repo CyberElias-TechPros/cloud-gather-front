@@ -1,186 +1,186 @@
 package com.cloudgather.app.ui
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.compose.*
-import com.cloudgather.app.data.*
-import com.cloudgather.app.transfer.TransferWorker
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.cloudgather.app.data.AppViewModel
+import com.cloudgather.app.data.text
+import com.cloudgather.app.ui.screens.*
+import com.cloudgather.app.ui.theme.CloudGatherTheme
 
-private val LightColors = lightColorScheme(primary = Color(0xFF5058D9), secondary = Color(0xFF526579),
-    tertiary = Color(0xFF137B68), background = Color(0xFFF8F9FF), surface = Color(0xFFF8F9FF))
-private val DarkColors = darkColorScheme(primary = Color(0xFFBEC2FF), secondary = Color(0xFFBAC8DC), tertiary = Color(0xFF83D5BF))
+/** Destinations reachable from the bottom bar. */
+enum class Destination(val route: String, val label: String, val icon: ImageVector) {
+    Home("home", "Home", Icons.Outlined.Home),
+    Files("files", "Files", Icons.Outlined.Folder),
+    Search("search", "Search", Icons.Outlined.Search),
+    Transfers("transfers", "Activity", Icons.Outlined.SwapVert),
+    Account("account", "Account", Icons.Outlined.Person),
+    ;
+}
 
-@OptIn(ExperimentalMaterial3Api::class)
+val destinations = listOf(Destination.Home, Destination.Files, Destination.Search, Destination.Transfers, Destination.Account)
+
+object Routes {
+    const val SHARED = "shared"
+    const val TRASH = "trash"
+    const val NOTIFICATIONS = "notifications"
+    const val PROVIDERS = "providers"
+    const val BROWSE = "provider/{id}/browse?folder={folder}"
+    const val STORAGE = "storage"
+    const val BILLING = "billing"
+    const val DEVICES = "devices"
+    const val SECURITY = "security"
+    const val PROFILE = "profile"
+    const val PREFERENCES = "preferences"
+    const val ACTIVITY = "activity"
+    const val API_KEYS = "api-keys"
+    const val PUBLIC = "public/{token}"
+    const val ADMIN = "admin"
+    const val BLOG = "blog"
+    const val CONTACT = "contact"
+    const val HELP = "help"
+
+    fun provider(id: String) = "provider/${android.net.Uri.encode(id)}"
+    fun browse(id: String, folder: String? = null) = "provider/${android.net.Uri.encode(id)}/browse" + (folder?.let { "?folder=${android.net.Uri.encode(it)}" } ?: "")
+    fun publicLink(token: String) = "public/${android.net.Uri.encode(token)}"
+}
+
 @Composable
-fun CloudGatherApp(vm: AppViewModel) {
-    val context = LocalContext.current
-    val settings = remember { context.getSharedPreferences("appearance", 0) }
-    var theme by remember { mutableStateOf(settings.getString("theme", "system")!!) }
-    MaterialTheme(colorScheme = if (theme == "dark" || (theme == "system" && isSystemInDarkTheme())) DarkColors else LightColors) {
-        val user by vm.user.collectAsStateWithLifecycle()
-        val starting by vm.starting.collectAsStateWithLifecycle()
-        val error by vm.error.collectAsStateWithLifecycle()
-        val busy by vm.busy.collectAsStateWithLifecycle()
-        val incoming by vm.incoming.collectAsStateWithLifecycle()
-        val snackbar = remember { SnackbarHostState() }
-        LaunchedEffect(error) { error?.let { snackbar.showSnackbar(it); vm.clearError() } }
-        val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-        LaunchedEffect(user?.text("id")) {
-            if (user != null && Build.VERSION.SDK_INT >= 33 && !settings.getBoolean("notification_asked", false)) {
-                settings.edit().putBoolean("notification_asked", true).apply()
-                notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+fun CloudGatherApp(viewModel: AppViewModel) {
+    // Appearance lives in activity-scoped state so a change applies immediately.
+    val theme by viewModel.appearance.collectAsStateWithLifecycle()
+    val dynamic by viewModel.dynamicColor.collectAsStateWithLifecycle()
+    CloudGatherTheme(theme = theme, dynamicColor = dynamic) {
+        val user by viewModel.user.collectAsStateWithLifecycle()
+        val starting by viewModel.starting.collectAsStateWithLifecycle()
+        val maintenance by viewModel.maintenance.collectAsStateWithLifecycle()
+
+        if (!starting && maintenance != null && user == null) {
+            MaintenanceScreen(maintenance!!, onRetry = { viewModel.restore() })
+            return@CloudGatherTheme
         }
         if (starting) {
-            Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { p ->
-                Box(Modifier.padding(p).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            }
-        } else if (user == null) {
-            Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { p ->
-                AuthScreen(vm, Modifier.padding(p), busy)
-            }
-        } else key(user!!.text("id")) {
-            val nav = rememberNavController()
-            val entry by nav.currentBackStackEntryAsState()
-            val route = entry?.destination?.route ?: "home"
-            fun go(target: String) { nav.navigate(target) { launchSingleTop = true } }
-            val title = when {
-                route.startsWith("file/") -> "File details"
-                route.startsWith("folder/") -> "Folder"
-                route.startsWith("browse/") -> "Cloud files"
-                else -> route.replaceFirstChar { it.uppercase() }.replace('-', ' ')
-            }
-            Scaffold(
-                topBar = { TopAppBar(title = { Text(if (route == "home") "CloudGather" else title, fontWeight = FontWeight.Bold) },
-                    navigationIcon = { if (nav.previousBackStackEntry != null) IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Go back") } },
-                    actions = {
-                        IconButton(onClick = vm::refresh) { Icon(Icons.Outlined.Refresh, "Refresh") }
-                        IconButton(onClick = { go("transfers") }) { Icon(Icons.Outlined.Sync, "Transfers") }
-                    }) },
-                bottomBar = { NavigationBar {
-                    listOf(Triple("home", "Home", Icons.Outlined.Home), Triple("files", "Files", Icons.Outlined.Folder),
-                        Triple("providers", "Clouds", Icons.Outlined.CloudQueue), Triple("account", "Account", Icons.Outlined.Person)).forEach { (target, label, icon) ->
-                        NavigationBarItem(selected = route == target, onClick = {
-                            nav.navigate(target) { popUpTo(nav.graph.startDestinationId) { saveState = true }; launchSingleTop = true; restoreState = true }
-                        }, icon = { Icon(icon, label) }, label = { Text(label) })
-                    }
-                } }, snackbarHost = { SnackbarHost(snackbar) }
-            ) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding)) {
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    NavHost(navController = nav, startDestination = "home", modifier = Modifier.weight(1f)) {
-                        composable("home") { HomeScreen(vm, ::go) }
-                        composable("files") { FilesScreen(vm, ::go) }
-                        composable("folder/{id}") { FilesScreen(vm, ::go, folder = it.arguments?.getString("id")) }
-                        composable("search/{query}") { FilesScreen(vm, ::go, initialQuery = it.arguments?.getString("query") ?: "") }
-                        composable("recents") { FilesScreen(vm, ::go, mode = "recents") }
-                        composable("starred") { FilesScreen(vm, ::go, mode = "starred") }
-                        composable("trash") { FilesScreen(vm, ::go, mode = "trash") }
-                        composable("file/{id}") { FileDetailScreen(vm, it.arguments!!.getString("id")!!, ::go) }
-                        composable("providers") { ProvidersScreen(vm, ::go) }
-                        composable("browse/{id}") { ProviderBrowseScreen(vm, it.arguments!!.getString("id")!!) }
-                        composable("storage") { StorageScreen(vm) }
-                        composable("account") { AccountScreen(vm, ::go, theme) {
-                            theme = it; settings.edit().putString("theme", it).apply()
-                        } }
-                        composable("transfers") { TransfersScreen(vm) }
-                        composable("security") { SecurityScreen(vm) }
-                        composable("billing") { BillingScreen(vm) }
-                        composable("public-link") { PublicLinkScreen(vm) }
-                        listOf("shared", "sent-shares", "links", "notifications", "activity", "api-keys", "webhooks", "saved-searches", "support", "admin", "admin-users", "admin-audit", "admin-contact", "admin-announcements", "admin-blog", "admin-outbox", "admin-settings").forEach { name ->
-                            composable(name) { ResourceScreen(vm, name, ::go) }
-                        }
-                    }
-                }
-            }
-            if (incoming.isNotEmpty()) AlertDialog(onDismissRequest = vm::dismissIncoming,
-                title = { Text("Upload ${incoming.size} shared file(s)?") },
-                text = { Text("Files will be added to the root of your CloudGather storage. Keep the sending app open until the upload is queued.") },
-                confirmButton = { TextButton(onClick = {
-                    incoming.forEach { uri ->
-                        // Incoming grants may be transient. Persist only when supported; copy to app-private
-                        // staging when not, so WorkManager remains reliable after the sending activity closes.
-                        vm.task {
-                            val staged = stageSharedFile(context, uri)
-                            TransferWorker.enqueue(context, staged, "upload", "Shared file")
-                        }
-                    }; vm.dismissIncoming(); go("transfers")
-                }) { Text("Upload") } }, dismissButton = { TextButton(onClick = vm::dismissIncoming) { Text("Cancel") } })
+            SplashScreen()
+            return@CloudGatherTheme
+        }
+        if (user == null) {
+            AuthScreen(viewModel)
+        } else {
+            SignedInShell(viewModel)
         }
     }
 }
 
 @Composable
-private fun AuthScreen(vm: AppViewModel, modifier: Modifier, busy: Boolean) {
-    val context = LocalContext.current
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
-    var register by remember { mutableStateOf(false) }
-    var form by remember { mutableStateOf<Form?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    val challenge by vm.challenge.collectAsStateWithLifecycle()
-    Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Spacer(Modifier.height(32.dp))
-        Icon(Icons.Outlined.CloudDone, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
-        Text("Every cloud.\nOne calm place.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Text("Your files, connected. Built for Android.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (challenge != null) {
-            SectionTitle("Verify it’s you", "Enter an authenticator code or an unused recovery code.")
-            OutlinedTextField(code, { code = it }, label = { Text("Verification code") }, modifier = Modifier.fillMaxWidth())
-        } else {
-            if (register) OutlinedTextField(name, { name = it }, label = { Text("Your name") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email))
-            OutlinedTextField(password, { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-            if (register) Text("By creating an account you agree to the Terms and Privacy policy. Password requirements are enforced by your server.", style = MaterialTheme.typography.bodySmall)
+private fun SignedInShell(viewModel: AppViewModel) {
+    val nav = rememberNavController()
+    val snackbar = remember { SnackbarHostState() }
+    val backStack by nav.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+    val topLevel = destinations.firstOrNull { it.route == route } != null
+    val unread by viewModel.unread.collectAsStateWithLifecycle()
+
+    SnackMessages(viewModel, snackbar)
+    LaunchedEffect(Unit) { viewModel.refreshUnread() }
+
+    // Deep links handed to us before or while the signed-in shell is shown,
+    // and transfers persisted from a previous process. The signed-in user is
+    // read as State, never from the flow's .value, so recomposition stays sound.
+    val signedInAs by viewModel.user.collectAsStateWithLifecycle()
+    LaunchedEffect(signedInAs?.text("id")) {
+        viewModel.takePendingPublicLink()?.let {
+            nav.navigate(Routes.publicLink(it))
+            return@LaunchedEffect
         }
-        Button(onClick = { vm.authenticate(email, password, if (register) name else null, code) }, enabled = !busy,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(if (challenge != null) "Verify" else if (register) "Create account" else "Sign in") }
-        TextButton(onClick = { register = !register; vm.resetChallenge() }) { Text(if (register || challenge != null) "Back to sign in" else "Create an account") }
-        if (challenge == null) {
-            TextButton(onClick = {
-                form = Form("Reset password", listOf(Field("email", "Email", email, "email")), confirm = "Send reset email") { body -> vm.task {
-                    vm.api.call("/auth/password/reset", "POST", body, false); notice = "If this account exists, a reset email is on its way."
-                } }
-            }) { Text("Forgot password?") }
-            TextButton(onClick = {
-                form = Form("Set a new password", listOf(Field("token", "Token from reset email"), Field("password", "New password", type = "password"))) { body -> vm.task {
-                    vm.api.call("/auth/password/confirm", "POST", body, false); notice = "Password reset. You can now sign in."
-                } }
-            }) { Text("Already have a reset token?") }
-            vm.config.optJSONObject("capabilities")?.optJSONObject("social")?.let { social ->
-                listOf("google", "github", "microsoft").filter { social.optBoolean(it) }.forEach { provider ->
-                    OutlinedButton(onClick = { vm.social(provider) { browser(context, it) } }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
-                        Text("Continue with ${provider.replaceFirstChar { it.uppercase() }}")
+        if (viewModel.resumeStoredTransfers()) {
+            nav.navigate(Destination.Transfers.route) { launchSingleTop = true }
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            if (topLevel) {
+                NavigationBar {
+                    destinations.forEach { destination ->
+                        val selected = route == destination.route
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                nav.navigate(destination.route) {
+                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = {
+                                if (destination == Destination.Account && unread > 0) {
+                                    BadgedBox(badge = { Badge { Text(if (unread > 99) "99+" else "$unread") } }) {
+                                        Icon(destination.icon, null)
+                                    }
+                                } else Icon(destination.icon, destination.label)
+                            },
+                            label = { Text(destination.label) },
+                        )
                     }
                 }
             }
+        },
+    ) { padding ->
+        NavHost(nav, startDestination = Destination.Home.route, modifier = Modifier.padding(padding)) {
+            composable(Destination.Home.route) { HomeScreen(viewModel) { nav.navigate(it) } }
+            composable(Destination.Files.route) { FilesScreen(viewModel) }
+            composable(Destination.Search.route) { SearchScreen(viewModel) }
+            composable(Destination.Transfers.route) { TransfersScreen(viewModel) }
+            composable(Destination.Account.route) { AccountScreen(viewModel) { nav.navigate(it) } }
+            composable(Routes.SHARED) { SharesScreen(viewModel) }
+            composable(Routes.TRASH) { TrashScreen(viewModel) }
+            composable(Routes.NOTIFICATIONS) { NotificationsScreen(viewModel) }
+            composable(Routes.PROVIDERS) { ProvidersScreen(viewModel) { nav.navigate(Routes.browse(it)) } }
+            composable(
+                Routes.BROWSE,
+                arguments = listOf(
+                    navArgument("id") { type = NavType.StringType },
+                    navArgument("folder") { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) {
+                ProviderBrowseScreen(
+                    viewModel, it.arguments?.getString("id") ?: "", it.arguments?.getString("folder"),
+                    onImported = { nav.navigate(Destination.Files.route) },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            composable(Routes.STORAGE) { StorageScreen(viewModel) }
+            composable(Routes.BILLING) { BillingScreen(viewModel) }
+            composable(Routes.DEVICES) { DevicesScreen(viewModel) }
+            composable(Routes.SECURITY) { SecurityScreen(viewModel) }
+            composable(Routes.PROFILE) { ProfileScreen(viewModel) }
+            composable(Routes.PREFERENCES) { PreferencesScreen(viewModel) }
+            composable(Routes.ACTIVITY) { ActivityScreen(viewModel) }
+            composable(Routes.API_KEYS) { ApiKeysScreen(viewModel) }
+            composable(Routes.ADMIN) { AdminScreen(viewModel) }
+            composable(Routes.BLOG) { BlogScreen(viewModel) }
+            composable(Routes.CONTACT) { ContactScreen(viewModel) }
+            composable(Routes.HELP) { HelpScreen(viewModel) }
+            composable(
+                Routes.PUBLIC,
+                arguments = listOf(navArgument("token") { type = NavType.StringType }),
+            ) { entry ->
+                PublicLinkScreen(viewModel, entry.arguments?.getString("token") ?: "")
+            }
         }
-        Row { TextButton(onClick = { browser(context, "https://cloud.freegameplay.site/privacy") }) { Text("Privacy") }
-            TextButton(onClick = { browser(context, "https://cloud.freegameplay.site/terms") }) { Text("Terms") } }
-        notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
-    form?.let { FormDialog(it) { form = null } }
 }
+

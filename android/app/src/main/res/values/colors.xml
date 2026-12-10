@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#5058D9</color>
+    <color name="brand_primary_container">#E1E0FF</color>
+    <color name="brand_on_primary_container">#0C0A6B</color>
+    <color name="brand_tertiary">#137B68</color>
+    <color name="brand_surface">#F8F9FF</color>
+    <color name="brand_dark_surface">#10121A</color>
+    <!-- Splash window fills (AAPT cannot read a literal as android:drawable). -->
+    <color name="splash_background">#5058D9</color>
+    <color name="splash_background_night">#10121A</color>
+</resources>

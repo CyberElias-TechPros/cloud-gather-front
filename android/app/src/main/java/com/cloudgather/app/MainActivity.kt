@@ -12,13 +12,22 @@ import com.cloudgather.app.ui.CloudGatherApp
 
 class MainActivity : ComponentActivity() {
     private val model: AppViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Splash theme only paints the first frame; switch to the real one now.
+        setTheme(R.style.Theme_CloudGather)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         setContent { CloudGatherApp(model) }
     }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handle(intent) }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
     @Suppress("DEPRECATION")
     private fun handle(intent: Intent) {
         if (intent.action == Intent.ACTION_VIEW) intent.data?.let { model.callback(it) }
@@ -28,7 +37,7 @@ class MainActivity : ComponentActivity() {
             intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let(list::add)
             intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let(list::addAll)
             // Only content URIs; never read arbitrary local paths received from another app.
-            model.incoming(list.distinct().filter { it.scheme == "content" }.take(100))
+            model.enqueueIncoming(list.distinct().filter { it.scheme == "content" }.take(100))
         }
     }
 }

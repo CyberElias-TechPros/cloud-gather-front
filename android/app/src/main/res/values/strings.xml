@@ -1,1 +1,9 @@
-<resources><string name="app_name">CloudGather</string></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CloudGather</string>
+    <string name="channel_transfers">File transfers</string>
+    <string name="transfer_channel_description">Upload and download progress</string>
+    <string name="notification_permission_rationale">CloudGather shows transfer progress and account alerts. You can change this any time in Settings.</string>
+    <string name="sign_in">Sign in</string>
+    <string name="sign_out">Sign out</string>
+</resources>
